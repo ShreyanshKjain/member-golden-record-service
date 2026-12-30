@@ -3,6 +3,7 @@ package dev.shreyansh.goldenrecord.api;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +23,8 @@ public class IngestController {
 
 	private final BundledExports bundledExports;
 
+	private final AtomicBoolean replaying = new AtomicBoolean();
+
 	public IngestController(BundledExports bundledExports) {
 		this.bundledExports = bundledExports;
 	}
@@ -32,11 +35,23 @@ public class IngestController {
 		if (!tenantId.equals(this.bundledExports.tenantId())) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This tenant has no bundled export files");
 		}
-		List<Map<String, Object>> runs = this.bundledExports.ingestAll().stream().map(IngestController::json).toList();
-		Map<String, Object> json = new LinkedHashMap<>();
-		json.put("tenant_id", tenantId);
-		json.put("runs", runs);
-		return json;
+		// One replay at a time. A second caller is told so at once, and holds no database connection while it waits.
+		if (!this.replaying.compareAndSet(false, true)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "A replay is already running");
+		}
+		try {
+			List<Map<String, Object>> runs = this.bundledExports.ingestAll()
+				.stream()
+				.map(IngestController::json)
+				.toList();
+			Map<String, Object> json = new LinkedHashMap<>();
+			json.put("tenant_id", tenantId);
+			json.put("runs", runs);
+			return json;
+		}
+		finally {
+			this.replaying.set(false);
+		}
 	}
 
 	private static Map<String, Object> json(IngestService.RunSummary run) {

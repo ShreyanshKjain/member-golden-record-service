@@ -65,8 +65,11 @@ public class MemberController {
 			@RequestParam("care_manager") String careManager,
 			@RequestParam(name = "limit", required = false) Integer limit) {
 		String tenantId = Tenant.of(jwt);
+		if (limit != null && limit < 1) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be 1 or more");
+		}
 		List<GoldenMember> ordered = OutreachOrder.order(this.store.findByCareManager(tenantId, careManager));
-		int size = (limit != null && limit > 0) ? Math.min(limit, ordered.size()) : ordered.size();
+		int size = (limit != null) ? Math.min(limit, ordered.size()) : ordered.size();
 		List<Map<String, Object>> rows = new ArrayList<>();
 		for (int i = 0; i < size; i++) {
 			Map<String, Object> row = new LinkedHashMap<>();

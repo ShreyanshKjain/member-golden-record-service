@@ -1,48 +1,53 @@
 package dev.shreyansh.goldenrecord.api;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The status view: ingest runs and counts per tenant. It shows numbers only, and no member data. */
+/**
+ * The status view: ingest runs and counts of one tenant. It shows numbers only, and no member data.
+ * Without a token it shows the tenant of the bundled demo files. With a token it shows the token's tenant.
+ * So no caller can list the other tenants.
+ */
 @RestController
 public class AdminController {
 
 	private final JdbcTemplate jdbc;
 
-	public AdminController(JdbcTemplate jdbc) {
+	private final String bundledTenant;
+
+	public AdminController(JdbcTemplate jdbc, @Value("${app.bundled-tenant}") String bundledTenant) {
 		this.jdbc = jdbc;
+		this.bundledTenant = bundledTenant;
 	}
 
 	@GetMapping("/admin/status")
-	public Map<String, Object> status() {
+	public Map<String, Object> status(@AuthenticationPrincipal Jwt jwt) {
+		String tenantId = (jwt != null) ? Tenant.of(jwt) : this.bundledTenant;
+		Map<String, Object> tenant = new LinkedHashMap<>();
+		tenant.put("tenant_id", tenantId);
+		tenant.put("counts", counts(tenantId));
+		tenant.put("recent_ingest_runs", this.jdbc.queryForList("""
+				select id as run_id, source_file, record_type, status,
+				    to_char(started_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at,
+				    to_char(finished_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as finished_at,
+				    event_date::text as event_date, left(content_sha256, 12) as content_sha256_prefix,
+				    rows_read, rows_inserted, rows_updated, rows_unchanged, rows_stale, rows_rejected,
+				    golden_created, golden_updated, golden_removed
+				from ingest_run where tenant_id = ? order by id desc limit 20
+				""", tenantId));
 		Map<String, Object> view = new LinkedHashMap<>();
 		view.put("service", "member-golden-record-service");
 		view.put("generated_at", Instant.now().toString());
-		List<Map<String, Object>> tenants = new ArrayList<>();
-		for (String tenantId : this.jdbc.queryForList("select distinct tenant_id from ingest_run order by 1",
-				String.class)) {
-			Map<String, Object> tenant = new LinkedHashMap<>();
-			tenant.put("tenant_id", tenantId);
-			tenant.put("counts", counts(tenantId));
-			tenant.put("recent_ingest_runs", this.jdbc.queryForList("""
-					select id as run_id, source_file, record_type, status,
-					    to_char(started_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at,
-					    to_char(finished_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as finished_at,
-					    event_date::text as event_date, left(content_sha256, 12) as content_sha256_prefix,
-					    rows_read, rows_inserted, rows_updated, rows_unchanged, rows_stale, rows_rejected,
-					    golden_created, golden_updated, golden_removed
-					from ingest_run where tenant_id = ? order by id desc limit 20
-					""", tenantId));
-			tenants.add(tenant);
-		}
-		view.put("tenants", tenants);
+		view.put("tenants", List.of(tenant));
 		return view;
 	}
 

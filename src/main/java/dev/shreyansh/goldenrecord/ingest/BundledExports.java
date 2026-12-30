@@ -37,7 +37,10 @@ public class BundledExports implements ApplicationRunner {
 
 	@Override
 	public void run(ApplicationArguments args) {
-		ingestAll();
+		// A page that did not load could hide an opt-out, so the service does not start on partial data.
+		if (ingestAll().stream().anyMatch(run -> "failed".equals(run.status()))) {
+			throw new IllegalStateException("A bundled export file failed to load. The ingest_run table has the run.");
+		}
 	}
 
 	public List<IngestService.RunSummary> ingestAll() {
