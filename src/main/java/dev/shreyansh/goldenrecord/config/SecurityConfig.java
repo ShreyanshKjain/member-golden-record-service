@@ -10,14 +10,14 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
-	/** Health, metrics and the status counts are open. Every other call needs a valid JWT. */
+	/** The index, health, metrics and the status counts are open. Every other call needs a valid JWT. */
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 		http.csrf(csrf -> csrf.disable())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
-						"/admin/status", "/error")
+				.requestMatchers("/", "/actuator/health", "/actuator/health/**", "/actuator/info",
+						"/actuator/prometheus", "/admin/status", "/error")
 				.permitAll()
 				.anyRequest()
 				.authenticated())
