@@ -16,8 +16,8 @@ public class SecurityConfig {
 		http.csrf(csrf -> csrf.disable())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers("/", "/actuator/health", "/actuator/health/**", "/actuator/info",
-						"/actuator/prometheus", "/admin/status", "/error")
+				.requestMatchers("/", "/health", "/ready", "/readiness", "/metrics", "/actuator/health",
+						"/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/admin/status", "/error")
 				.permitAll()
 				.anyRequest()
 				.authenticated())

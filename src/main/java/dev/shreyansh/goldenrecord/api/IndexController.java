@@ -15,10 +15,10 @@ public class IndexController {
 	public Map<String, Object> index() {
 		Map<String, Object> index = new LinkedHashMap<>();
 		index.put("service", "member-golden-record-service");
-		index.put("liveness", "/actuator/health/liveness");
-		index.put("readiness", "/actuator/health/readiness");
+		index.put("health", "/health (same as /actuator/health/liveness)");
+		index.put("readiness", "/ready (same as /actuator/health/readiness)");
 		index.put("status_view", "/admin/status");
-		index.put("metrics", "/actuator/prometheus");
+		index.put("metrics", "/metrics (same as /actuator/prometheus)");
 		index.put("member_api",
 				List.of("GET /v1/members/{member_key}", "GET /v1/members?care_manager={name}",
 						"GET /v1/outreach-list?care_manager={name}&limit={n}", "GET /v1/care-managers",

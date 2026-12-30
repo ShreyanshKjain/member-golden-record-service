@@ -7,10 +7,11 @@ merges them into one golden record per member, and serves a member lookup, a car
 prioritised outreach list per care manager. A replay of any file changes nothing.
 
 - Deployed: https://member-golden-record-service.onrender.com
-- Health: [/actuator/health/liveness](https://member-golden-record-service.onrender.com/actuator/health/liveness),
-  readiness: [/actuator/health/readiness](https://member-golden-record-service.onrender.com/actuator/health/readiness)
+- Health: [/health](https://member-golden-record-service.onrender.com/health),
+  readiness: [/ready](https://member-golden-record-service.onrender.com/ready)
+  (the same as `/actuator/health/liveness` and `/actuator/health/readiness`)
 - Status view (ingest runs and counts): [/admin/status](https://member-golden-record-service.onrender.com/admin/status)
-- Metrics: [/actuator/prometheus](https://member-golden-record-service.onrender.com/actuator/prometheus)
+- Metrics: [/metrics](https://member-golden-record-service.onrender.com/metrics) (the same as `/actuator/prometheus`)
 
 Stack: Java 25, Spring Boot 4, PostgreSQL 17, Flyway, plain SQL through `JdbcTemplate`. Host: Render (Docker).
 
@@ -60,8 +61,8 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | `GET /v1/care-managers` | The care managers of the tenant, with member counts |
 | `POST /v1/ingest/replay` | Replays the bundled files and returns the counts of each run |
 | `GET /admin/status` | Open. Ingest runs and counts per tenant. Numbers only, no member data |
-| `GET /actuator/health/liveness`, `/readiness` | Open. Readiness also checks the database |
-| `GET /actuator/prometheus` | Open. Includes `golden_ingest_rows_total{result=...}` and `golden_ingest_last_success_epoch_seconds` (lag is now minus this value) |
+| `GET /health`, `GET /ready` | Open. Readiness also checks the database |
+| `GET /metrics` | Open. Includes `golden_ingest_rows_total{result=...}` and `golden_ingest_last_success_epoch_seconds` (lag is now minus this value) |
 
 ## Where to look in the code
 
