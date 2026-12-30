@@ -89,6 +89,18 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
   above. To plug in an identity provider, set `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` and set
   `JWT_PUBLIC_KEY_LOCATION` to an empty value. That path is configured but was not exercised in this build.
 
+Checked on the deployed service: an expired token, a token for another audience and a token signed with another
+key each get 401. A valid token with no `tenant` claim gets 403. A valid token of another tenant gets 404 for an
+Oak Meridian member.
+
+## Stretch items
+
+- **Metrics.** `/actuator/prometheus` has ingest counters by result and the time of the last good ingest, for lag.
+- **Dead letters.** A row that fails validation is skipped, counted in its run and stored in `rejected_record` with
+  its row number, `member_key` and reason. The rest of the file still loads. The bundled files have no such row.
+- **Audit trail.** Every golden record returns `source_member_keys`, the source rows that formed it. Every source row
+  keeps the id of the ingest run that last wrote it, and every run keeps the file's hash.
+
 ## Assumptions
 
 1. A tenant is one client organisation. Oak Meridian is the tenant `oak-meridian`.
