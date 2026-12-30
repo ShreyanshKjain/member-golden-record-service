@@ -1,0 +1,290 @@
+{
+ "snapshot_date": "2026-12-14",
+ "page": 3,
+ "page_size": 50,
+ "total_pages": 3,
+ "next_page": null,
+ "data": [
+  {
+   "member_key": "SYN-M-547974",
+   "first_name": "Esperanza",
+   "last_name": "Hollingsworth",
+   "sex": "F",
+   "birth_year": 1972,
+   "preferred_language": "en",
+   "phone": "(816) 555-0128",
+   "care_manager": "Jackson D.",
+   "risk_tier": 2,
+   "open_gaps": [
+    "BCS-E",
+    "GSD",
+    "CBP"
+   ],
+   "last_contact_at": "2026-10-10T15:40:00Z",
+   "last_contact_outcome": "reached",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-431994",
+   "first_name": "Yolanda",
+   "last_name": "Mayfield",
+   "sex": "M",
+   "birth_year": 1978,
+   "preferred_language": "es",
+   "phone": "(816) 555-0164",
+   "care_manager": "Chandra P.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP"
+   ],
+   "last_contact_at": "2026-09-28T17:18:00Z",
+   "last_contact_outcome": "no_answer",
+   "outreach_opt_out": "",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-953959",
+   "first_name": "Margaret",
+   "last_name": "Rasmussen",
+   "sex": "F",
+   "birth_year": 1978,
+   "preferred_language": "en",
+   "phone": "(816) 555-0139",
+   "care_manager": "Alvarez R.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "GSD",
+    "CBP"
+   ],
+   "last_contact_at": "2026-09-07T23:43:00Z",
+   "last_contact_outcome": "no_answer",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-954798",
+   "first_name": "Dolores",
+   "last_name": "Kimura",
+   "sex": "F",
+   "birth_year": 1972,
+   "preferred_language": "en",
+   "phone": "(816) 555-0140",
+   "care_manager": "Gomez L.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP",
+    "BCS-E",
+    "GSD"
+   ],
+   "last_contact_at": "2026-10-16T16:55:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-095314",
+   "first_name": "Ana",
+   "last_name": "Nwosu",
+   "sex": "F",
+   "birth_year": 1979,
+   "preferred_language": "en",
+   "phone": "(816) 555-0125",
+   "care_manager": "Jackson D.",
+   "risk_tier": 2,
+   "open_gaps": [
+    "CBP",
+    "GSD"
+   ],
+   "last_contact_at": "2026-12-06T18:07:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "N",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-664471",
+   "first_name": "Ophelia",
+   "last_name": "Kowalczyk",
+   "sex": "F",
+   "birth_year": 1951,
+   "preferred_language": "en",
+   "phone": "(816) 555-0105",
+   "care_manager": "Alvarez R.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP",
+    "GSD"
+   ],
+   "last_contact_at": "2026-10-25T20:29:00Z",
+   "last_contact_outcome": "reached",
+   "outreach_opt_out": "N",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-769508",
+   "first_name": "Gloria",
+   "last_name": "Montalvo",
+   "sex": "F",
+   "birth_year": 1964,
+   "preferred_language": "en",
+   "phone": "(816) 555-0151",
+   "care_manager": "Engström K.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP",
+    "GSD"
+   ],
+   "last_contact_at": null,
+   "last_contact_outcome": null,
+   "outreach_opt_out": "N",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-253168",
+   "first_name": "Robert",
+   "last_name": "Figueroa",
+   "sex": "F",
+   "birth_year": 1977,
+   "preferred_language": "en",
+   "phone": "(816) 555-0102",
+   "care_manager": "Farouk S.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP"
+   ],
+   "last_contact_at": null,
+   "last_contact_outcome": null,
+   "outreach_opt_out": "",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-781898",
+   "first_name": "Pat",
+   "last_name": "Thibodeaux",
+   "sex": "M",
+   "birth_year": 1967,
+   "preferred_language": "en",
+   "phone": "(816) 555-0199",
+   "care_manager": "Chandra P.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "CBP",
+    "GSD"
+   ],
+   "last_contact_at": "2026-08-19T16:25:00Z",
+   "last_contact_outcome": "reached",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-722781",
+   "first_name": "Jonathan",
+   "last_name": "Delacroix",
+   "sex": "M",
+   "birth_year": 1959,
+   "preferred_language": "es",
+   "phone": "(816) 555-0163",
+   "care_manager": "Alvarez R.",
+   "risk_tier": 3,
+   "open_gaps": [
+    "GSD"
+   ],
+   "last_contact_at": "2026-11-27T23:44:00Z",
+   "last_contact_outcome": "no_answer",
+   "outreach_opt_out": "no",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-446556",
+   "first_name": "Raymond",
+   "last_name": "Castellano",
+   "sex": "F",
+   "birth_year": 1980,
+   "preferred_language": "en",
+   "phone": "(816) 555-0126",
+   "care_manager": "Engström K.",
+   "risk_tier": 4,
+   "open_gaps": [
+    "CBP"
+   ],
+   "last_contact_at": "2026-12-12T16:02:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-265825",
+   "first_name": "Robert",
+   "last_name": "Figueroa",
+   "sex": "M",
+   "birth_year": 1967,
+   "preferred_language": "en",
+   "phone": "(816) 555-0164",
+   "care_manager": "Engström K.",
+   "risk_tier": 2,
+   "open_gaps": [
+    "GSD",
+    "CBP"
+   ],
+   "last_contact_at": "2026-09-11T22:35:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "Y",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-466129",
+   "first_name": "Lucia",
+   "last_name": "Thibodeaux",
+   "sex": "F",
+   "birth_year": 1950,
+   "preferred_language": "en",
+   "phone": "(816) 555-0119",
+   "care_manager": "Chandra P.",
+   "risk_tier": 2,
+   "open_gaps": [
+    "CBP"
+   ],
+   "last_contact_at": "2026-08-25T23:02:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "0",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-530546",
+   "first_name": "Desmond",
+   "last_name": "Saldana",
+   "sex": "F",
+   "birth_year": 1976,
+   "preferred_language": "en",
+   "phone": "(816) 555-0144",
+   "care_manager": "Gomez L.",
+   "risk_tier": 2,
+   "open_gaps": [
+    "GSD",
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-09-13T22:53:00Z",
+   "last_contact_outcome": "voicemail",
+   "outreach_opt_out": "no",
+   "enrollment_status": "active"
+  },
+  {
+   "member_key": "SYN-M-631909",
+   "first_name": "Jonathan",
+   "last_name": "Iverson",
+   "sex": "M",
+   "birth_year": 1956,
+   "preferred_language": "en",
+   "phone": "(816) 555-0152",
+   "care_manager": "Chandra P.",
+   "risk_tier": 1,
+   "open_gaps": [
+    "GSD"
+   ],
+   "last_contact_at": "2026-11-19T18:26:00Z",
+   "last_contact_outcome": "no_answer",
+   "outreach_opt_out": "no",
+   "enrollment_status": "active"
+  }
+ ]
+}
