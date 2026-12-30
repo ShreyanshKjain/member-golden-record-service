@@ -132,7 +132,7 @@ class BundledFilesTest {
 	}
 
 	@Test
-	void aSecondRunOverTheSameFilesGivesTheSameGoldenRecords() {
+	void theOrderOfTheRowsAndClaimsDoesNotChangeTheGoldenRecords() {
 		List<SourceMember> twice = new ArrayList<>(ROWS);
 		assertThat(MergeRules.merge(twice.reversed(), CLAIMS.reversed())).isEqualTo(golden);
 	}

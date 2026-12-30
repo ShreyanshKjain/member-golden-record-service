@@ -41,6 +41,10 @@ public class IngestService {
 			int goldenCreated, int goldenUpdated, int goldenRemoved) {
 	}
 
+	/** What is stored for one member_key: enough to decide whether an incoming row replaces it. */
+	private record Stored(LocalDate eventDate, String rowHash, boolean allowsContact) {
+	}
+
 	private static final String UPSERT_SOURCE_MEMBER = """
 			insert into source_member (tenant_id, member_key, event_date, row_hash, match_key, first_name, last_name,
 			    sex, birth_year, preferred_language, phone, care_manager, risk_tier, open_gaps, last_contact_at,
@@ -61,8 +65,15 @@ public class IngestService {
 			values (?, ?, ?, ?, ?, ?, ?)
 			on conflict (tenant_id, member_key, code, service_date) do update set
 			    received_date = excluded.received_date, note = excluded.note, last_run_id = excluded.last_run_id
-			where (claim.received_date, claim.note) is distinct from (excluded.received_date, excluded.note)
-			returning (xmax = 0) as inserted
+			""";
+
+	/** A dead letter is stored once per file content and row number, so a replay adds none. */
+	private static final String INSERT_REJECTED = """
+			insert into rejected_record (run_id, tenant_id, row_number, member_key, reason)
+			select ?::bigint, ?::text, ?::integer, ?::text, ?::text
+			where not exists (
+			    select 1 from rejected_record r join ingest_run i on i.id = r.run_id
+			    where r.tenant_id = ? and i.content_sha256 = ? and r.row_number = ?)
 			""";
 
 	private static final String UPSERT_GOLDEN = """
@@ -119,7 +130,8 @@ public class IngestService {
 				// One ingest at a time per tenant.
 				this.jdbc.query("select pg_advisory_xact_lock(hashtext(?))", (ResultSetExtractor<Void>) rs -> null,
 						tenantId);
-				int[] counts = members ? loadMembers(tenantId, runId, root) : loadClaims(tenantId, runId, root);
+				int[] counts = members ? loadMembers(tenantId, runId, sha, root)
+						: loadClaims(tenantId, runId, sha, root);
 				int[] golden = rebuildGolden(tenantId);
 				this.jdbc.update("""
 						update ingest_run set status = 'succeeded', finished_at = now(), rows_read = ?,
@@ -170,13 +182,15 @@ public class IngestService {
 	}
 
 	/** Returns read, inserted, updated, unchanged, stale, rejected. */
-	private int[] loadMembers(String tenantId, long runId, Map<String, Object> root) {
+	private int[] loadMembers(String tenantId, long runId, String sha, Map<String, Object> root) {
 		ExportParser.MemberPage page = ExportParser.parseMembers(root);
 		this.jdbc.update("update ingest_run set event_date = ? where id = ?", page.snapshotDate(), runId);
-		Map<String, Object[]> stored = new HashMap<>();
-		this.jdbc.query("select member_key, event_date, row_hash from source_member where tenant_id = ?",
-				(RowCallbackHandler) rs -> stored.put(rs.getString(1),
-						new Object[] { rs.getObject(2, LocalDate.class), rs.getString(3) }),
+		Map<String, Stored> stored = new HashMap<>();
+		this.jdbc.query(
+				"select member_key, event_date, row_hash, opt_out_raw, enrollment_status"
+						+ " from source_member where tenant_id = ?",
+				(RowCallbackHandler) rs -> stored.put(rs.getString(1), new Stored(rs.getObject(2, LocalDate.class),
+						rs.getString(3), SourceMember.allowsContact(rs.getString(4), rs.getString(5)))),
 				tenantId);
 		int inserted = 0;
 		int updated = 0;
@@ -184,75 +198,95 @@ public class IngestService {
 		int stale = 0;
 		for (SourceMember row : page.rows()) {
 			String hash = row.rowHash();
-			Object[] old = stored.get(row.memberKey());
-			if (old != null) {
-				LocalDate oldDate = (LocalDate) old[0];
-				String oldHash = (String) old[1];
-				if (row.eventDate().isBefore(oldDate)) {
-					// An older export never overwrites a newer one.
-					stale++;
+			Stored old = stored.get(row.memberKey());
+			if (old == null) {
+				inserted++;
+			}
+			else if (row.eventDate().isBefore(old.eventDate())) {
+				// An older export never overwrites a newer one.
+				stale++;
+				continue;
+			}
+			else if (hash.equals(old.rowHash())) {
+				unchanged++;
+				if (row.eventDate().isEqual(old.eventDate())) {
 					continue;
 				}
-				if (row.eventDate().isEqual(oldDate)) {
-					if (hash.equals(oldHash)) {
-						unchanged++;
-						continue;
-					}
-					if (hash.compareTo(oldHash) < 0) {
-						// Two different rows with one event date: the higher hash wins, in any arrival order.
-						stale++;
-						continue;
-					}
-				}
-				if (hash.equals(oldHash)) {
-					unchanged++;
-				}
-				else {
-					updated++;
-				}
+				// The same content in a newer export: only the stored event date moves forward.
+			}
+			else if (row.eventDate().isEqual(old.eventDate()) && !winsTie(row, hash, old)) {
+				stale++;
+				continue;
 			}
 			else {
-				inserted++;
+				updated++;
 			}
 			this.jdbc.update(UPSERT_SOURCE_MEMBER, tenantId, row.memberKey(), row.eventDate(), hash, row.matchKey(),
 					row.firstName(), row.lastName(), row.sex(), row.birthYear(), row.preferredLanguage(), row.phone(),
 					row.careManager(), row.riskTier(), String.join(",", row.openGaps()), time(row.lastContactAt()),
 					row.lastContactOutcome(), row.optOutRaw(), row.enrollmentStatus(), runId);
-			stored.put(row.memberKey(), new Object[] { row.eventDate(), hash });
+			stored.put(row.memberKey(), new Stored(row.eventDate(), hash, row.allowsContact()));
 		}
-		reject(tenantId, runId, page.rejected());
+		reject(tenantId, runId, sha, page.rejected());
 		return new int[] { page.rowsRead(), inserted, updated, unchanged, stale, page.rejected().size() };
 	}
 
+	/**
+	 * Two different rows with one member_key and one event date. The row that keeps the member off the lists
+	 * wins, so a tie can never drop an opt-out. If the rows agree on that, the higher hash wins.
+	 * Arrival order never decides.
+	 */
+	private static boolean winsTie(SourceMember incoming, String incomingHash, Stored old) {
+		if (incoming.allowsContact() != old.allowsContact()) {
+			return !incoming.allowsContact();
+		}
+		return incomingHash.compareTo(old.rowHash()) > 0;
+	}
+
 	/** Returns read, inserted, updated, unchanged, stale, rejected. */
-	private int[] loadClaims(String tenantId, long runId, Map<String, Object> root) {
+	private int[] loadClaims(String tenantId, long runId, String sha, Map<String, Object> root) {
 		ExportParser.ClaimFeed feed = ExportParser.parseClaims(root);
+		Map<String, Claim> stored = new HashMap<>();
+		this.jdbc.query("select member_key, code, service_date, received_date, note from claim where tenant_id = ?",
+				(RowCallbackHandler) rs -> {
+					Claim claim = new Claim(rs.getString(1), rs.getString(2), rs.getObject(3, LocalDate.class),
+							rs.getObject(4, LocalDate.class), rs.getString(5));
+					stored.put(claim.key(), claim);
+				}, tenantId);
 		int inserted = 0;
 		int updated = 0;
 		int unchanged = 0;
+		int stale = 0;
 		for (Claim claim : feed.rows()) {
-			Boolean wasInsert = this.jdbc.query(UPSERT_CLAIM,
-					(ResultSetExtractor<Boolean>) rs -> rs.next() ? Boolean.valueOf(rs.getBoolean(1)) : null, tenantId,
-					claim.memberKey(), claim.code(), claim.serviceDate(), claim.receivedDate(), claim.note(), runId);
-			if (wasInsert == null) {
-				unchanged++;
-			}
-			else if (wasInsert) {
+			Claim old = stored.get(claim.key());
+			if (old == null) {
 				inserted++;
 			}
 			else {
+				int order = Claim.VERSION_ORDER.compare(claim, old);
+				if (order == 0) {
+					unchanged++;
+					continue;
+				}
+				if (order < 0) {
+					// An older version of a claim never overwrites a newer one.
+					stale++;
+					continue;
+				}
 				updated++;
 			}
+			this.jdbc.update(UPSERT_CLAIM, tenantId, claim.memberKey(), claim.code(), claim.serviceDate(),
+					claim.receivedDate(), claim.note(), runId);
+			stored.put(claim.key(), claim);
 		}
-		reject(tenantId, runId, feed.rejected());
-		return new int[] { feed.rowsRead(), inserted, updated, unchanged, 0, feed.rejected().size() };
+		reject(tenantId, runId, sha, feed.rejected());
+		return new int[] { feed.rowsRead(), inserted, updated, unchanged, stale, feed.rejected().size() };
 	}
 
-	private void reject(String tenantId, long runId, List<ExportParser.Rejected> rejected) {
+	private void reject(String tenantId, long runId, String sha, List<ExportParser.Rejected> rejected) {
 		for (ExportParser.Rejected row : rejected) {
-			this.jdbc.update(
-					"insert into rejected_record (run_id, tenant_id, row_number, member_key, reason) values (?, ?, ?, ?, ?)",
-					runId, tenantId, row.rowNumber(), row.memberKey(), row.reason());
+			this.jdbc.update(INSERT_REJECTED, runId, tenantId, row.rowNumber(), row.memberKey(), row.reason(),
+					tenantId, sha, row.rowNumber());
 			log.warn("row rejected tenant={} run={} row={} member_key={} reason={}", tenantId, runId, row.rowNumber(),
 					row.memberKey(), row.reason());
 		}

@@ -141,6 +141,19 @@ class MergeRulesTest {
 	}
 
 	@Test
+	void aClaimIsComparedWithTheNewestExportThatListsItsGap() {
+		SourceMember older = new SourceMember("T-1", LocalDate.parse("2026-12-01"), "Liz", "Kent", "F", 1963, "en",
+				"(816) 555-0152", "Alvarez R.", 2, List.of("BCS-E", "GSD"), null, null, "N", "active");
+		SourceMember newer = new SourceMember("T-2", EXPORT_DATE, "Elizabeth", "Kent", "F", 1963, "en",
+				"(816) 555-0152", "Alvarez R.", 2, List.of("GSD"), null, null, "N", "active");
+		List<Claim> claims = List.of(new Claim("T-1", "BCS-E", LocalDate.parse("2026-12-01"), null, "closes_gap"),
+				new Claim("T-1", "GSD", LocalDate.parse("2026-12-05"), null, "closes_gap"));
+		// BCS-E was last listed on 1 December, so a claim dated that same day closes it.
+		// GSD is still listed on 14 December, so a claim of 5 December does not close it.
+		assertThat(only(MergeRules.merge(List.of(older, newer), claims)).openGaps()).containsExactly("GSD");
+	}
+
+	@Test
 	void aClaimOnTheSecondKeyReachesTheGoldenRecord() {
 		GoldenMember golden = only(MergeRules.merge(List.of(
 				row("T-100", "Pat", "Stone", 1967, "(816) 555-0199", "Chandra P.", List.of("CBP", "GSD"), "N",
@@ -157,6 +170,46 @@ class MergeRulesTest {
 		SourceMember member = new SourceMember("T-1", EXPORT_DATE, "Ann", "Stone", "F", 1950, "en", "(816) 555-0101",
 				"Gomez L.", 2, List.of("CBP"), Instant.parse("2026-11-01T10:00:00Z"), "wrong_number", "N", "active");
 		GoldenMember golden = only(MergeRules.merge(List.of(member), List.of()));
+		assertThat(golden.needsPhoneUpdate()).isTrue();
+		assertThat(golden.onOutreachList()).isTrue();
+	}
+
+	@Test
+	void twoOfTheThreeFieldsAreNotEnoughToMerge() {
+		SourceMember ann = row("T-1", "Ann", "Stone", 1990, "(816) 555-0101", "Gomez L.", List.of("GSD"), "N",
+				"active");
+		SourceMember otherYear = row("T-2", "Ann", "Stone", 1991, "(816) 555-0101", "Gomez L.", List.of("GSD"), "N",
+				"active");
+		SourceMember otherPhone = row("T-2", "Ann", "Stone", 1990, "(816) 555-0102", "Gomez L.", List.of("GSD"), "N",
+				"active");
+		SourceMember otherName = row("T-2", "Ann", "Stowe", 1990, "(816) 555-0101", "Gomez L.", List.of("GSD"), "N",
+				"active");
+		for (SourceMember other : List.of(otherYear, otherPhone, otherName)) {
+			assertThat(MergeRules.merge(List.of(ann, other), List.of())).hasSize(2);
+		}
+	}
+
+	@Test
+	void aDeceasedRowOnEitherKeyKeepsTheMergedMemberOffTheLists() {
+		GoldenMember golden = only(MergeRules.merge(List.of(
+				row("T-1", "Liz", "Kent", 1963, "(816) 555-0152", "Alvarez R.", List.of("GSD"), "N", "active"),
+				row("T-2", "Elizabeth", "Kent", 1963, "(816) 555-0152", "Alvarez R.", List.of("GSD"), "N", "deceased")),
+				List.of()));
+		assertThat(golden.goldenId()).isEqualTo("T-1");
+		assertThat(golden.enrollmentStatus()).isEqualTo("deceased");
+		assertThat(golden.onOutreachList()).isFalse();
+		assertThat(golden.offListReason()).isEqualTo("not_active");
+	}
+
+	@Test
+	void theLatestContactOfTheMergedRowsSetsTheWrongNumberFlag() {
+		SourceMember earlier = new SourceMember("T-1", EXPORT_DATE, "Liz", "Kent", "F", 1963, "en", "(816) 555-0152",
+				"Alvarez R.", 2, List.of("GSD"), Instant.parse("2026-10-01T10:00:00Z"), "voicemail", "N", "active");
+		SourceMember later = new SourceMember("T-2", EXPORT_DATE, "Elizabeth", "Kent", "F", 1963, "en",
+				"(816) 555-0152", "Alvarez R.", 2, List.of("GSD"), Instant.parse("2026-11-20T10:00:00Z"),
+				"wrong_number", "N", "active");
+		GoldenMember golden = only(MergeRules.merge(List.of(earlier, later), List.of()));
+		assertThat(golden.lastContactOutcome()).isEqualTo("wrong_number");
 		assertThat(golden.needsPhoneUpdate()).isTrue();
 		assertThat(golden.onOutreachList()).isTrue();
 	}

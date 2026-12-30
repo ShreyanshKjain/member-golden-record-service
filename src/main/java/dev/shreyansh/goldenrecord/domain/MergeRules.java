@@ -40,18 +40,18 @@ public final class MergeRules {
 		SourceMember base = rows.get(0);
 		List<String> sourceKeys = rows.stream().map(SourceMember::memberKey).toList();
 
-		// Open gaps: the gaps of every row, minus a gap that a claim closed on or after the export's date.
-		TreeSet<String> gaps = new TreeSet<>();
-		LocalDate exportDate = base.eventDate();
+		// Open gaps: the gaps of every row, each with the date of the newest export that lists it.
+		// A closing claim removes a gap when its service date is on or after that date.
+		TreeMap<String, LocalDate> gaps = new TreeMap<>();
 		for (SourceMember row : rows) {
-			gaps.addAll(row.openGaps());
-			if (row.eventDate().isAfter(exportDate)) {
-				exportDate = row.eventDate();
+			for (String gap : row.openGaps()) {
+				gaps.merge(gap, row.eventDate(), (listed, other) -> other.isAfter(listed) ? other : listed);
 			}
 		}
 		for (String key : sourceKeys) {
 			for (Claim claim : claimsByKey.getOrDefault(key, List.of())) {
-				if (claim.closesGap() && !claim.serviceDate().isBefore(exportDate)) {
+				LocalDate listedOn = gaps.get(claim.code());
+				if (claim.closesGap() && listedOn != null && !claim.serviceDate().isBefore(listedOn)) {
 					gaps.remove(claim.code());
 				}
 			}
@@ -111,7 +111,7 @@ public final class MergeRules {
 
 		return new GoldenMember(base.memberKey(), matchKey, sourceKeys, base.firstName(), base.lastName(), base.sex(),
 				base.birthYear(), base.preferredLanguage(), base.phone(), careManager, conflict,
-				List.copyOf(managers), base.riskTier(), List.copyOf(gaps), latest.lastContactAt(),
+				List.copyOf(managers), base.riskTier(), List.copyOf(gaps.keySet()), latest.lastContactAt(),
 				latest.lastContactOutcome(), needsPhoneUpdate, optOut.optedOut(), optOut.reason(), status,
 				offListReason == null, offListReason);
 	}

@@ -119,7 +119,8 @@ public final class ExportParser {
 		if (value == null) {
 			return null;
 		}
-		if (value instanceof Number number && number.doubleValue() == Math.rint(number.doubleValue())) {
+		if (value instanceof Number number && number.doubleValue() == Math.rint(number.doubleValue())
+				&& Math.abs(number.doubleValue()) <= Integer.MAX_VALUE) {
 			return number.intValue();
 		}
 		throw new IllegalArgumentException(field + " is not a whole number");

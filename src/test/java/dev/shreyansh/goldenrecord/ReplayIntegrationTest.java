@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import dev.shreyansh.goldenrecord.domain.GoldenMember;
 import dev.shreyansh.goldenrecord.ingest.BundledExports;
 import dev.shreyansh.goldenrecord.ingest.IngestService;
 import dev.shreyansh.goldenrecord.store.GoldenStore;
@@ -102,6 +104,87 @@ class ReplayIntegrationTest {
 		IngestService.RunSummary run = this.ingestService.ingest(TENANT, "broken.json", "{ this is not json");
 		assertThat(run.status()).isEqualTo("failed");
 		assertThat(snapshot()).isEqualTo(before);
+	}
+
+	/** A tenant of its own for a test that writes its own rows, so the Oak Meridian counts stay exact. */
+	private static String freshTenant() {
+		return "test-" + UUID.randomUUID().toString().substring(0, 8);
+	}
+
+	private static String memberPage(String... rows) {
+		return "{\"snapshot_date\": \"2026-12-14\", \"data\": [" + String.join(",", rows) + "]}";
+	}
+
+	private static String member(String key, String optOut) {
+		return """
+				{"member_key": "%s", "first_name": "Ann", "last_name": "Stone", "birth_year": 1950,
+				 "phone": "(816) 555-0101", "care_manager": "Gomez L.", "open_gaps": ["CBP"],
+				 "outreach_opt_out": "%s", "enrollment_status": "active"}
+				""".formatted(key, optOut);
+	}
+
+	private static String claimFeed(String receivedDate, String note) {
+		return """
+				{"data": [{"member_key": "T-1", "code": "CBP", "service_date": "2026-12-15",
+				 "received_date": "%s", "note": "%s"}]}
+				""".formatted(receivedDate, note);
+	}
+
+	@Test
+	void aTieOnTheEventDateNeverDropsAnOptOut() {
+		String optedOut = memberPage(member("T-1", "Y"));
+		String contactable = memberPage(member("T-1", "N"));
+		for (boolean optOutArrivesFirst : new boolean[] { true, false }) {
+			String tenant = freshTenant();
+			this.ingestService.ingest(tenant, "first.json", optOutArrivesFirst ? optedOut : contactable);
+			this.ingestService.ingest(tenant, "second.json", optOutArrivesFirst ? contactable : optedOut);
+			GoldenMember golden = this.store.findByAnyKey(tenant, "T-1").orElseThrow();
+			assertThat(golden.optedOut()).as("opt-out arrives first: %s", optOutArrivesFirst).isTrue();
+			assertThat(golden.onOutreachList()).isFalse();
+		}
+	}
+
+	@Test
+	void aReplayAddsNoSecondDeadLetter() {
+		String tenant = freshTenant();
+		String file = memberPage(member("T-1", "N"), "{\"member_key\": \"T-2\", \"birth_year\": \"not a year\"}");
+		IngestService.RunSummary first = this.ingestService.ingest(tenant, "one_bad_row.json", file);
+		IngestService.RunSummary replay = this.ingestService.ingest(tenant, "one_bad_row.json", file);
+		assertThat(first.status()).isEqualTo("succeeded");
+		assertThat(first.rowsInserted()).isEqualTo(1);
+		assertThat(first.rowsRejected()).isEqualTo(1);
+		assertThat(replay.rowsUnchanged()).isEqualTo(1);
+		assertThat(replay.rowsRejected()).isEqualTo(1);
+		assertThat(this.jdbc.queryForObject("select count(*) from rejected_record where tenant_id = ?", Long.class,
+				tenant))
+			.isEqualTo(1L);
+	}
+
+	@Test
+	void anOlderVersionOfAClaimNeverOverwritesANewerOne() {
+		String tenant = freshTenant();
+		this.ingestService.ingest(tenant, "members.json", memberPage(member("T-1", "N")));
+		this.ingestService.ingest(tenant, "claims_newer.json", claimFeed("2026-12-19", "closes_gap"));
+		assertThat(this.store.findByAnyKey(tenant, "T-1").orElseThrow().openGaps()).isEmpty();
+		IngestService.RunSummary older = this.ingestService.ingest(tenant, "claims_older.json",
+				claimFeed("2026-12-17", "informational"));
+		assertThat(older.rowsStale()).isEqualTo(1);
+		assertThat(older.goldenUpdated()).isZero();
+		assertThat(this.store.findByAnyKey(tenant, "T-1").orElseThrow().openGaps()).isEmpty();
+	}
+
+	@Test
+	void aNewerExportReplacesAnOlderOneAndTouchesNoOtherTenant() {
+		Map<String, Object> oakMeridian = snapshot();
+		String tenant = freshTenant();
+		this.ingestService.ingest(tenant, "members.json", memberPage(member("T-1", "N")));
+		assertThat(this.store.findByAnyKey(tenant, "T-1").orElseThrow().onOutreachList()).isTrue();
+		String newer = memberPage(member("T-1", "Y")).replace("2026-12-14", "2026-12-20");
+		IngestService.RunSummary run = this.ingestService.ingest(tenant, "members_newer.json", newer);
+		assertThat(run.rowsUpdated()).isEqualTo(1);
+		assertThat(this.store.findByAnyKey(tenant, "T-1").orElseThrow().onOutreachList()).isFalse();
+		assertThat(this.store.findByAnyKey(tenant, "SYN-M-455594")).isEmpty();
+		assertThat(snapshot()).isEqualTo(oakMeridian);
 	}
 
 }

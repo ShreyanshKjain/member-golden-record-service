@@ -19,6 +19,15 @@ public record SourceMember(String memberKey, LocalDate eventDate, String firstNa
 		return Normalizer.matchKey(this.memberKey, this.lastName, this.birthYear, this.phone);
 	}
 
+	/** True when this row alone would allow a call: the member is active and has not opted out. */
+	public boolean allowsContact() {
+		return allowsContact(this.optOutRaw, this.enrollmentStatus);
+	}
+
+	public static boolean allowsContact(String optOutRaw, String enrollmentStatus) {
+		return "active".equals(Normalizer.status(enrollmentStatus)) && !Normalizer.optOut(optOutRaw).optedOut();
+	}
+
 	/** A hash of the row's content without its event date. Equal rows have equal hashes. */
 	public String rowHash() {
 		return Hashes.sha256(String.join("\u001f", this.memberKey, text(this.firstName), text(this.lastName),
