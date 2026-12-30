@@ -92,7 +92,7 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 
 - **Postgres.** The work is upserts with a condition and small indexed reads, and the merge needs transactions. One
   `INSERT ... ON CONFLICT` statement can be read and tested. What it gives up is in the architecture note.
-- **Plain SQL, no ORM.** The upsert rules are the point of the service, so they are written out.
+- **Plain SQL, no ORM.** The upsert rules are the point of the service, so they are written out, all in one class (`GoldenStore`).
 - **Pure merge and order code.** `MergeRules` and `OutreachOrder` have no database and no framework, so the tests run
   in milliseconds, and one test class runs them over the real export files.
 - **Auth.** The service is an OAuth2 resource server. It checks the JWT's signature, expiry and audience, refuses a token with no expiry, and reads the
