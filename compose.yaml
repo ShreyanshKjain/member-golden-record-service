@@ -1,0 +1,23 @@
+# Local run: docker compose up --build, then open http://localhost:8080
+# The password below is for this local database only.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: golden_record
+      POSTGRES_PASSWORD: local-dev-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d golden_record"]
+      interval: 3s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/golden_record
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: local-dev-only
+    ports:
+      - "127.0.0.1:8080:8080"
