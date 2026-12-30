@@ -287,8 +287,7 @@ public class IngestService {
 		for (ExportParser.Rejected row : rejected) {
 			this.jdbc.update(INSERT_REJECTED, runId, tenantId, row.rowNumber(), row.memberKey(), row.reason(),
 					tenantId, sha, row.rowNumber());
-			log.warn("row rejected tenant={} run={} row={} member_key={} reason={}", tenantId, runId, row.rowNumber(),
-					row.memberKey(), row.reason());
+			log.warn("row rejected tenant={} run={} row={} reason={}", tenantId, runId, row.rowNumber(), row.reason());
 		}
 	}
 
