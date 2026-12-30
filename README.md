@@ -17,8 +17,9 @@ Stack: Java 25, Spring Boot 4, PostgreSQL 17, Flyway, plain SQL through `JdbcTem
 
 ## Try the deployed service
 
-The member API needs a JWT in the `Authorization` header. These two demo tokens are valid for 30 days from
-2026-12-30. They guard synthetic data only. A real deployment would never publish a token.
+The member API needs a JWT in the `Authorization` header. The two tokens below are for this demo only: they are
+public, guard synthetic data and live 30 days from 2026-12-30. In a real deployment the identity provider issues a
+token per tenant, and a token carries only the tenant it was granted.
 
 ```bash
 BASE=https://member-golden-record-service.onrender.com
@@ -44,11 +45,7 @@ docker compose up --build                            # Postgres 17 plus the serv
 SPRING_DATASOURCE_PASSWORD=<password> ./mvnw test    # plus 10 tests against a PostgreSQL on localhost:5432
 ```
 
-The test workflow runs all 56 tests on every push, with a PostgreSQL service. The ten database tests check
-that a replay changes nothing, that a newer export replaces an older one and an older one never overwrites a
-newer one, that the same holds for two versions of a claim, that a tie on the event date never drops an opt-out,
-that a replay adds no second dead letter, that a member with two care managers is found under each of them,
-that a broken file fails its run and changes nothing, and that one tenant's ingest touches no other tenant.
+The test workflow runs all 56 tests on every push, with a PostgreSQL service.
 
 The service loads the bundled export files (`src/main/resources/exports`) at every start. So every start is
 also a replay, and `/admin/status` shows it as runs with zero changes.
@@ -65,20 +62,6 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | `GET /admin/status` | Open. Ingest runs and counts of one tenant. Numbers only, no member data. Without a token it shows the demo tenant; with a token it shows the token's tenant |
 | `GET /health`, `GET /ready` | Open. Readiness also checks the database |
 | `GET /metrics` | Open. Includes `golden_ingest_rows_total{result=...}` and `golden_ingest_last_success_epoch_seconds` (lag is now minus this value) |
-
-## Where to look in the code
-
-| File | What it holds |
-|---|---|
-| `domain/MergeRules.java` | How source rows and claims become one golden record: the merge key, consent, status, care manager, gaps |
-| `domain/OutreachOrder.java` | The order of an outreach list |
-| `domain/Normalizer.java` | The opt-out codings and the match key |
-| `ingest/IngestService.java` | The upserts, the newest-event-date rule, the golden rebuild and the run counts |
-| `ingest/ExportParser.java` | File validation and rejected rows |
-| `api/MemberController.java` | The lookup, the care-manager filter and the outreach list |
-| `api/Tenant.java`, `config/SecurityConfig.java` | The tenant from the JWT, and which paths are open |
-| `db/migration/V1__init.sql` | The tables |
-| `src/test` | `MergeRulesTest`, `OutreachOrderTest`, `NormalizerTest`, `ClaimTest`, `SourceMemberTest`, `TenantTest`, `BundledFilesTest` (the real files), `ReplayIntegrationTest` (PostgreSQL) |
 
 ## How a replay stays safe
 
@@ -102,7 +85,7 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | Eligibility | Only `active` members are on a list. The status check runs first, so a deceased member can never reach a list |
 | Prioritisation | Most open gaps first, then `member_key`. A claim that closes a gap removes it first |
 | Data quirks | One person under two keys is merged. Phone alone never merges. Opt-out has seven codings and they are mapped in one place |
-| Privacy | Logs, URLs and query strings carry `member_key` or a care manager's name only. Logs are JSON lines |
+| Privacy | Logs are JSON lines with counts, run ids and row numbers, and no member data. A URL or query string carries a `member_key` or a care manager's name only |
 | Tenancy | Every table carries `tenant_id`. The four member-data tables have it first in their key, every query on them filters on it, and the tenant comes from the verified token only |
 
 ## Design choices
@@ -117,17 +100,13 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
   above. To plug in an identity provider, set `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` and set
   `JWT_PUBLIC_KEY_LOCATION` to an empty value. That path is configured but was not exercised in this build.
 
-Checked on the deployed service: an expired token, a token with no expiry, a token for another audience and a token signed with another
-key each get 401. A valid token with no `tenant` claim gets 403. A valid token of another tenant gets 404 for an
-Oak Meridian member.
-
 ## Stretch items
 
-- **Metrics.** `/actuator/prometheus` has ingest counters by result and the time of the last good ingest, for lag.
-- **Dead letters.** A row that fails validation is skipped, counted in its run and stored in `rejected_record` with
-  its row number, `member_key` and reason. The rest of the file still loads, and a replay adds no second dead letter. The bundled files have no such row.
-- **Audit trail.** Every golden record returns `source_member_keys`, the source rows that formed it. Every source row
-  keeps the id of the ingest run that last wrote it, and every run keeps the file's hash.
+- **Metrics.** `/metrics` has ingest counters by result and the time of the last good ingest, for lag.
+- **Dead letters.** A row that fails validation is skipped, counted and stored in `rejected_record` with its row
+  number, `member_key` and reason. The rest of the file still loads, and a replay adds no second dead letter.
+- **Audit trail.** A golden record returns `source_member_keys`. Each source row keeps its last ingest run, and
+  each run keeps the file's hash.
 
 ## Assumptions
 
@@ -179,9 +158,8 @@ and 30 active members who are opted out (25 of them by a blank).
   its last good row. If the rejected row carried a new opt-out, it is not applied until a valid row arrives.
 - **Open status view.** `/admin/status` answers without a token so that reviewers can read it, and then it shows
   the demo tenant only. A real deployment would put it behind an operator role.
-- **Demo tokens.** They live 30 days and are public. A real identity provider issues short-lived tokens.
-- **Free hosting.** Render's free instance sleeps after 15 idle minutes and then answers HTTP 502 for up to two minutes.
-  The service calls its own URL every ten minutes to stay awake (`SelfCall`). The free database expires on 2027-01-28.
+- **Free hosting.** The free instance sleeps when idle, so the service calls its own URL every ten minutes
+  (`SelfCall`). The free database expires on 2027-01-28.
 
 ## Cut list
 
@@ -196,28 +174,28 @@ and 30 active members who are opted out (25 of them by a blank).
 
 ## Architecture note: 5M records per tenant
 
-Today one process reads a file, upserts its rows and rebuilds the tenant's golden records in one transaction.
+Today one process loads a file and rebuilds the tenant's golden records in one transaction.
 At 5M rows per tenant I would split that into three stages joined by a queue that is partitioned by tenant.
 
 1. **Receive.** The API stores the export page in object storage and enqueues a pointer with the tenant and the
    file's hash. A hash already loaded is acknowledged without work.
 2. **Load.** Workers stream a page and upsert in batches of about 1,000 rows, keeping the newest event date.
    Each batch emits the match keys it touched.
-3. **Merge.** Workers recompute only the touched match keys, not the whole tenant. The match key is indexed.
+3. **Merge.** Workers recompute only the touched match keys, not the whole tenant.
 
 Consent is the exception. An opt-out goes on a priority queue and is applied first, because it must land within
 seconds. The rest can be nightly.
 
 **Backpressure.** Workers pull; nothing is pushed at them. Queue depth and the age of the oldest message are the
 signals. The receive API answers 429 with Retry-After when the depth passes a limit, the batch size shrinks when
-write latency rises, and one merge at a time per tenant keeps a large tenant from starving the others. A row that
-fails validation goes to the dead-letter table with a reason.
+write latency rises, and one merge at a time per tenant keeps a large tenant from starving the others.
 
-**Reads.** Lookups and lists read stored golden records through indexes on `(tenant_id, member_key)` and
-`(tenant_id, care_manager)`, so reads do not grow with the tenant. The p95 target is untested.
+**Reads.** Today a list is sorted in memory. At this size the order moves into the database: one row per member
+and care manager, an index on `(tenant_id, care_manager, open_gap_count desc, golden_id)` and `order by ... limit`,
+so a call reads only `limit` rows. A date-based boost would bring the sort back. The p95 target is untested.
 
 **What Postgres gives up.** Writes go through one primary, so write throughput has a ceiling, and a tenant-wide
-rebuild holds a lock. Partitioning by tenant and read replicas stretch it; past that I would shard by tenant.
+rebuild holds a lock. Partitioning by tenant and read replicas stretch it.
 It also gives up fuzzy matching, since the merge key is exact, and schema-free ingestion, since a new source
 field needs a migration.
 
