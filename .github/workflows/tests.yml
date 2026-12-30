@@ -12,6 +12,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: golden_record
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d golden_record"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,5 +32,7 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: Run the tests
+      - name: Run the tests, with the database tests
+        env:
+          SPRING_DATASOURCE_PASSWORD: ci-only
         run: ./mvnw -B -q test

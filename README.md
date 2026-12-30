@@ -1,5 +1,7 @@
 # member-golden-record-service
 
+[![tests](https://github.com/ShreyanshKjain/member-golden-record-service/actions/workflows/tests.yml/badge.svg)](https://github.com/ShreyanshKjain/member-golden-record-service/actions/workflows/tests.yml)
+
 A backend service for Oak Meridian outreach data. It ingests the member export pages and the claims feed,
 merges them into one golden record per member, and serves a member lookup, a care-manager filter and a
 prioritised outreach list per care manager. A replay of any file changes nothing.
@@ -36,9 +38,14 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/v1/care-managers                 
 ## Run it locally
 
 ```bash
-docker compose up --build        # Postgres 17 plus the service on http://localhost:8080
-./mvnw test                      # 36 tests, no database needed
+docker compose up --build                            # Postgres 17 plus the service on http://localhost:8080
+./mvnw test                                          # 36 tests that need no database
+SPRING_DATASOURCE_PASSWORD=<password> ./mvnw test    # plus 5 tests against a PostgreSQL on localhost:5432
 ```
+
+The test workflow runs all 41 tests on every push, with a PostgreSQL service. The five database tests check
+that a replay changes nothing, that an older export never overwrites a newer one, that a broken file fails
+its run and changes nothing, and that another tenant sees no member.
 
 The service loads the bundled export files (`src/main/resources/exports`) at every start. So every start is
 also a replay, and `/admin/status` shows it as runs with zero changes.
@@ -55,6 +62,20 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | `GET /admin/status` | Open. Ingest runs and counts per tenant. Numbers only, no member data |
 | `GET /actuator/health/liveness`, `/readiness` | Open. Readiness also checks the database |
 | `GET /actuator/prometheus` | Open. Includes `golden_ingest_rows_total{result=...}` and `golden_ingest_last_success_epoch_seconds` (lag is now minus this value) |
+
+## Where to look in the code
+
+| File | What it holds |
+|---|---|
+| `domain/MergeRules.java` | How source rows and claims become one golden record: the merge key, consent, status, care manager, gaps |
+| `domain/OutreachOrder.java` | The order of an outreach list |
+| `domain/Normalizer.java` | The opt-out codings and the match key |
+| `ingest/IngestService.java` | The upserts, the newest-event-date rule, the golden rebuild and the run counts |
+| `ingest/ExportParser.java` | File validation and rejected rows |
+| `api/MemberController.java` | The lookup, the care-manager filter and the outreach list |
+| `api/Tenant.java`, `config/SecurityConfig.java` | The tenant from the JWT, and which paths are open |
+| `db/migration/V1__init.sql` | The tables |
+| `src/test` | `MergeRulesTest`, `OutreachOrderTest`, `NormalizerTest`, `BundledFilesTest` (the real files), `ReplayIntegrationTest` (PostgreSQL) |
 
 ## How a replay stays safe
 
@@ -156,7 +177,7 @@ On these files: 115 member rows become 112 golden records. Off the lists are 3 d
 - No stewardship queue API. Conflicts are flagged and counted, not worked.
 - No read audit trail (who looked up which member), which a compliance officer would ask for.
 - No token expiry shorter than the demo's 30 days, no token revocation, no roles inside a tenant.
-- No database-level test of the upserts; replay safety is shown by the replay call and the status view.
+- No HTTP-level tests of the API; the endpoints were checked with `curl` against the deployed service.
 - No row-level security in Postgres; tenant scoping is in every query.
 - Dead letters keep the reason and the `member_key` only, and there is no re-drive.
 - No outcome write-back (`POST /v1/outcomes`), no pagination on the filter, no rate limiting.
