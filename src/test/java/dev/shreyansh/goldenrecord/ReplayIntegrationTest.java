@@ -59,7 +59,7 @@ class ReplayIntegrationTest {
 		assertThat(snapshot.get("source_rows")).isEqualTo(115L);
 		assertThat(snapshot.get("claims")).isEqualTo(8L);
 		assertThat(snapshot.get("golden")).isEqualTo(112L);
-		assertThat(snapshot.get("listed")).isEqualTo(77L);
+		assertThat(snapshot.get("listed")).isEqualTo(78L);
 	}
 
 	@Test
@@ -185,6 +185,19 @@ class ReplayIntegrationTest {
 		assertThat(this.store.findByAnyKey(tenant, "T-1").orElseThrow().onOutreachList()).isFalse();
 		assertThat(this.store.findByAnyKey(tenant, "SYN-M-455594")).isEmpty();
 		assertThat(snapshot()).isEqualTo(oakMeridian);
+	}
+
+	@Test
+	void aMemberWithTwoCareManagersIsFoundUnderEachOfThem() {
+		for (String manager : new String[] { "Alvarez R.", "Jackson D." }) {
+			assertThat(this.store.findByCareManager(TENANT, manager)).extracting(GoldenMember::goldenId)
+				.contains("SYN-M-182186");
+			assertThat(this.store.careManagers(TENANT))
+				.anySatisfy(row -> assertThat(row.get("care_manager")).isEqualTo(manager));
+		}
+		assertThat(this.store.findByCareManager(TENANT, "Gomez L.")).extracting(GoldenMember::goldenId)
+			.doesNotContain("SYN-M-182186");
+		assertThat(this.store.findByAnyKey(TENANT, "SYN-M-815779").orElseThrow().onOutreachList()).isTrue();
 	}
 
 }

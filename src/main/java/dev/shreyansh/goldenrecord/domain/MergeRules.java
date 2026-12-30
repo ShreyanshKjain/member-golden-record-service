@@ -75,7 +75,7 @@ public final class MergeRules {
 			}
 		}
 
-		// Care manager: two different names are a conflict, and then the member has none until someone decides.
+		// Care manager: two different names are a conflict. The member has no single care manager and is listed under each candidate.
 		TreeSet<String> managers = new TreeSet<>();
 		for (SourceMember row : rows) {
 			if (row.careManager() != null && !row.careManager().isBlank()) {
@@ -102,10 +102,7 @@ public final class MergeRules {
 		else if (optOut.optedOut()) {
 			offListReason = "opted_out";
 		}
-		else if (conflict) {
-			offListReason = "care_manager_conflict";
-		}
-		else if (careManager == null) {
+		else if (managers.isEmpty()) {
 			offListReason = "no_care_manager";
 		}
 

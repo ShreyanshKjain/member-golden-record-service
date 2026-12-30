@@ -43,18 +43,26 @@ public class GoldenStore {
 				""", MAPPER, tenantId, memberKey).stream().findFirst();
 	}
 
+	/**
+	 * Finds the members of a care manager. A member with a care-manager conflict has no single care manager
+	 * and is found under each candidate. Both branches read the index on (tenant_id, care_manager).
+	 */
 	public List<GoldenMember> findByCareManager(String tenantId, String careManager) {
-		return this.jdbc.query(
-				"select * from golden_member where tenant_id = ? and care_manager = ? order by golden_id", MAPPER,
-				tenantId, careManager);
+		return this.jdbc.query("""
+				select * from golden_member
+				where tenant_id = ? and (care_manager = ?
+				    or (care_manager is null and ? = any(string_to_array(care_manager_candidates, '|'))))
+				order by golden_id
+				""", MAPPER, tenantId, careManager, careManager);
 	}
 
 	public List<Map<String, Object>> careManagers(String tenantId) {
 		return this.jdbc.queryForList("""
-				select care_manager, count(*) as members,
+				select manager as care_manager, count(*) as members,
 				    count(*) filter (where on_outreach_list) as members_on_outreach_list
-				from golden_member where tenant_id = ? and care_manager is not null
-				group by care_manager order by care_manager
+				from golden_member, unnest(string_to_array(care_manager_candidates, '|')) as manager
+				where tenant_id = ? and care_manager_candidates <> ''
+				group by manager order by manager
 				""", tenantId);
 	}
 

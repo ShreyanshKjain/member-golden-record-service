@@ -90,7 +90,7 @@ class MergeRulesTest {
 	}
 
 	@Test
-	void twoCareManagersHoldTheMemberOffAllLists() {
+	void twoCareManagersPutTheMemberOnBothLists() {
 		GoldenMember golden = only(MergeRules.merge(List.of(
 				row("T-1", "Liz", "Kent", 1963, "(816) 555-0152", "Alvarez R.", List.of("GSD"), "N", "active"),
 				row("T-2", "Elizabeth", "Kent", 1963, "(816) 555-0152", "Jackson D.", List.of("GSD"), "N", "active")),
@@ -98,8 +98,8 @@ class MergeRulesTest {
 		assertThat(golden.careManagerConflict()).isTrue();
 		assertThat(golden.careManager()).isNull();
 		assertThat(golden.careManagerCandidates()).containsExactly("Alvarez R.", "Jackson D.");
-		assertThat(golden.onOutreachList()).isFalse();
-		assertThat(golden.offListReason()).isEqualTo("care_manager_conflict");
+		assertThat(golden.onOutreachList()).isTrue();
+		assertThat(golden.offListReason()).isNull();
 	}
 
 	@Test

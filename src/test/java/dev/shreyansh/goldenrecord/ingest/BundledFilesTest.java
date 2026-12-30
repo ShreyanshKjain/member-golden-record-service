@@ -63,14 +63,15 @@ class BundledFilesTest {
 	}
 
 	@Test
-	void seventySevenMembersAreOnOutreachLists() {
-		assertThat(golden.stream().filter(GoldenMember::onOutreachList)).hasSize(77);
+	void seventyEightMembersAreOnOutreachLists() {
+		assertThat(golden.stream().filter(GoldenMember::onOutreachList)).hasSize(78);
 		Map<String, Long> perManager = golden.stream()
 			.filter(GoldenMember::onOutreachList)
-			.collect(Collectors.groupingBy(GoldenMember::careManager, Collectors.counting()));
-		assertThat(perManager).containsOnly(Map.entry("Alvarez R.", 13L), Map.entry("Chandra P.", 16L),
+			.flatMap(member -> member.careManagerCandidates().stream())
+			.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+		assertThat(perManager).containsOnly(Map.entry("Alvarez R.", 14L), Map.entry("Chandra P.", 16L),
 				Map.entry("Engström K.", 10L), Map.entry("Farouk S.", 11L), Map.entry("Gomez L.", 14L),
-				Map.entry("Jackson D.", 13L));
+				Map.entry("Jackson D.", 14L));
 	}
 
 	@Test
@@ -78,8 +79,7 @@ class BundledFilesTest {
 		Map<String, Long> reasons = golden.stream()
 			.filter(member -> !member.onOutreachList())
 			.collect(Collectors.groupingBy(GoldenMember::offListReason, Collectors.counting()));
-		assertThat(reasons).containsOnly(Map.entry("not_active", 4L), Map.entry("opted_out", 30L),
-				Map.entry("care_manager_conflict", 1L));
+		assertThat(reasons).containsOnly(Map.entry("not_active", 4L), Map.entry("opted_out", 30L));
 	}
 
 	@Test
@@ -98,12 +98,12 @@ class BundledFilesTest {
 	}
 
 	@Test
-	void thePairWithTwoCareManagersIsHeldOffAllLists() {
+	void thePairWithTwoCareManagersIsOnBothLists() {
 		GoldenMember member = byId.get("SYN-M-182186");
 		assertThat(member.sourceKeys()).containsExactly("SYN-M-182186", "SYN-M-815779");
 		assertThat(member.careManagerCandidates()).containsExactly("Alvarez R.", "Jackson D.");
 		assertThat(member.openGaps()).containsExactly("BCS-E", "GSD");
-		assertThat(member.offListReason()).isEqualTo("care_manager_conflict");
+		assertThat(member.onOutreachList()).isTrue();
 	}
 
 	@Test
@@ -128,7 +128,7 @@ class BundledFilesTest {
 		Map<Integer, Long> byGaps = OutreachOrder.order(golden)
 			.stream()
 			.collect(Collectors.groupingBy(GoldenMember::openGapCount, Collectors.counting()));
-		assertThat(byGaps).containsOnly(Map.entry(1, 42L), Map.entry(2, 28L), Map.entry(3, 7L));
+		assertThat(byGaps).containsOnly(Map.entry(1, 42L), Map.entry(2, 29L), Map.entry(3, 7L));
 	}
 
 	@Test

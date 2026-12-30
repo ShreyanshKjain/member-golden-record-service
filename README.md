@@ -41,14 +41,14 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/v1/care-managers                 
 ```bash
 docker compose up --build                            # Postgres 17 plus the service on http://localhost:8080
 ./mvnw test                                          # 46 tests that need no database
-SPRING_DATASOURCE_PASSWORD=<password> ./mvnw test    # plus 9 tests against a PostgreSQL on localhost:5432
+SPRING_DATASOURCE_PASSWORD=<password> ./mvnw test    # plus 10 tests against a PostgreSQL on localhost:5432
 ```
 
-The test workflow runs all 55 tests on every push, with a PostgreSQL service. The nine database tests check
+The test workflow runs all 56 tests on every push, with a PostgreSQL service. The ten database tests check
 that a replay changes nothing, that a newer export replaces an older one and an older one never overwrites a
 newer one, that the same holds for two versions of a claim, that a tie on the event date never drops an opt-out,
-that a replay adds no second dead letter, that a broken file fails its run and changes nothing, and that one
-tenant's ingest touches no other tenant.
+that a replay adds no second dead letter, that a member with two care managers is found under each of them,
+that a broken file fails its run and changes nothing, and that one tenant's ingest touches no other tenant.
 
 The service loads the bundled export files (`src/main/resources/exports`) at every start. So every start is
 also a replay, and `/admin/status` shows it as runs with zero changes.
@@ -58,7 +58,7 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | Call | What it returns |
 |---|---|
 | `GET /v1/members/{member_key}` | The golden record. Any source `member_key` of a merged person finds it |
-| `GET /v1/members?care_manager=` | Every golden record of that care manager, listed or not, with the reason when it is off the list. A member held by a care-manager conflict has no care manager, so only the lookup finds it |
+| `GET /v1/members?care_manager=` | Every golden record of that care manager, listed or not, with the reason when it is off the list. A member with a care-manager conflict shows under each of its care managers |
 | `GET /v1/outreach-list?care_manager=&limit=` | The members that may be contacted, in priority order, with their rank. `limit` must be 1 or more |
 | `GET /v1/care-managers` | The care managers of the tenant, with member counts |
 | `POST /v1/ingest/replay` | Replays the bundled files and returns the counts of each run. One replay runs at a time; a second call gets 409 |
@@ -134,8 +134,8 @@ Oak Meridian member.
 1. A tenant is one client organisation. Oak Meridian is the tenant `oak-meridian`.
 2. Two rows are one person when last name, birth year and phone are equal. First names are not compared.
 3. The golden ID is the lowest `member_key` of the group, and that row gives the plain fields such as the first name.
-4. When the rows of a merged person name two care managers, the member has no care manager and is held off all lists
-   until someone decides. The lookup shows both candidates.
+4. When the rows of a merged person name two care managers, the member is on the list of each of them, flagged as a
+   conflict, until someone decides. The lookup shows both candidates.
 5. A blank `outreach_opt_out` counts as opted out, and so does any value that is not one of the known codings.
 6. `pending`, and any status the code does not know, is not on a list.
 7. `risk_tier` has no stated direction, so it is stored and returned but not used in the list order.
@@ -153,7 +153,7 @@ Oak Meridian member.
 | 2 | Two snapshot dates | Scenario 2026-12-20, files 2026-12-14 | The file's date is used |
 | 3 | Seven opt-out codings | "N" 41, "0" 27, blank 25, "no" 16, "TRUE" 3, "Y" 2, "yes" 1 | Mapped in `Normalizer`; a blank is opted out |
 | 4 | One person under two keys | Three pairs share last name, birth year and phone, with a nickname | Merged; both keys find the golden record |
-| 5 | Merged pairs disagree on care manager | Two pairs, with equal dates | Held off all lists, flagged |
+| 5 | Merged pairs disagree on care manager | Two pairs, with equal dates | On both care managers' lists, flagged |
 | 6 | A merged pair disagrees on open gaps | One row has one gap, the other has two | The gaps of both rows are kept |
 | 7 | Claims are newer than the member export | Four closing claims dated after the snapshot | The claim closes the gap |
 | 8 | A claim sits on a nickname key | One claim | It reaches the golden record through the key link |
@@ -166,14 +166,14 @@ Oak Meridian member.
 | 15 | A non-ASCII care manager name | "Engström K." | UTF-8 end to end; a test counts that care manager's list |
 
 On these files: 115 member rows become 112 golden records. Off the lists are 3 deceased members, 1 pending member,
-30 active members who are opted out (25 of them by a blank) and 1 member held by a care-manager conflict.
-77 members are on outreach lists. `BundledFilesTest` asserts these numbers.
+and 30 active members who are opted out (25 of them by a blank).
+78 members are on outreach lists, one of them on two lists (the care-manager conflict). `BundledFilesTest` asserts these numbers.
 
 ## Known risks
 
 - **Wrong merge.** Two different people who share last name, birth year and phone, such as twins on one phone,
   become one golden record. One of them then gets no call, and their open gaps are mixed. The files hold no such case.
-- **Held members get no call.** A care-manager conflict keeps an active, consenting member off every list until someone decides.
+- **Double call.** A member with a care-manager conflict is on two lists, so two care managers may both call.
 - **Blank opt-out.** Counting a blank as opted out keeps 25 members off the lists. It is one mapping in `Normalizer`.
 - **A rejected row hides its news.** A row that fails validation goes to the dead letters, and the member keeps
   its last good row. If the rejected row carried a new opt-out, it is not applied until a valid row arrives.
