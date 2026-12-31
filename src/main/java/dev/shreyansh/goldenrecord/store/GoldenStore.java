@@ -121,6 +121,12 @@ public class GoldenStore {
 				""", MAPPER, tenantId, careManager, careManager);
 	}
 
+	/** The snapshot date of the tenant's newest member export. It stands for "today" when a call names no date. */
+	public Optional<LocalDate> latestSnapshotDate(String tenantId) {
+		return Optional.ofNullable(this.jdbc
+			.queryForObject("select max(event_date) from source_member where tenant_id = ?", LocalDate.class, tenantId));
+	}
+
 	public List<Map<String, Object>> careManagers(String tenantId) {
 		return this.jdbc.queryForList("""
 				select manager as care_manager, count(*) as members,

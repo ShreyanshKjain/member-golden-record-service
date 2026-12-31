@@ -2,7 +2,9 @@ package dev.shreyansh.goldenrecord.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -16,6 +18,7 @@ import dev.shreyansh.goldenrecord.domain.GoldenMember;
 import dev.shreyansh.goldenrecord.domain.MergeRules;
 import dev.shreyansh.goldenrecord.domain.OutreachOrder;
 import dev.shreyansh.goldenrecord.domain.SourceMember;
+import dev.shreyansh.goldenrecord.domain.TodaysTwenty;
 
 /** Runs the parser and the merge rules over the real export files, with no database. */
 class BundledFilesTest {
@@ -135,6 +138,26 @@ class BundledFilesTest {
 	void theOrderOfTheRowsAndClaimsDoesNotChangeTheGoldenRecords() {
 		List<SourceMember> twice = new ArrayList<>(ROWS);
 		assertThat(MergeRules.merge(twice.reversed(), CLAIMS.reversed())).isEqualTo(golden);
+	}
+
+	@Test
+	void todaysTwentyOfACareManagerIsScoredOnTheRealFiles() {
+		List<GoldenMember> panel = golden.stream()
+			.filter(member -> member.careManagerCandidates().contains("Alvarez R."))
+			.toList();
+		TodaysTwenty.Boost boost = new TodaysTwenty.Boost(true, 6, LocalDate.parse("2026-12-31"));
+		// On 1 December the year closes in 30 days, so there is no boost. On the snapshot date it closes in 17.
+		List<TodaysTwenty.Scored> noBoost = TodaysTwenty.pick(panel, boost, LocalDate.parse("2026-12-01"));
+		List<TodaysTwenty.Scored> boosted = TodaysTwenty.pick(panel, boost, LocalDate.parse("2026-12-14"));
+		assertThat(noBoost).hasSize(14).allSatisfy(scored -> assertThat(scored.boostPoints()).isZero());
+		assertThat(boosted).hasSize(14).allSatisfy(scored -> {
+			GoldenMember member = scored.member();
+			int riskTier = (member.riskTier() != null) ? member.riskTier() : 1;
+			assertThat(member.onOutreachList()).isTrue();
+			assertThat(scored.boostPoints()).isEqualTo(6 * member.openGapCount());
+			assertThat(scored.baseScore()).isEqualTo(riskTier * member.openGapCount() + scored.weeksSinceContact());
+		});
+		assertThat(boosted).extracting(TodaysTwenty.Scored::priorityScore).isSortedAccordingTo(Comparator.reverseOrder());
 	}
 
 }

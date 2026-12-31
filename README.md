@@ -31,6 +31,8 @@ OTHER=eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJkZW1vLWlzc3VlciIsImF1ZCI6I
 curl -s -H "Authorization: Bearer $TOKEN" $BASE/v1/members/SYN-M-455594          # lookup by ID (the second key of a merged pair finds its golden record)
 curl -s -H "Authorization: Bearer $TOKEN" -G $BASE/v1/members --data-urlencode "care_manager=Alvarez R."
 curl -s -H "Authorization: Bearer $TOKEN" -G $BASE/v1/outreach-list --data-urlencode "care_manager=Alvarez R." --data-urlencode "limit=5"
+curl -s -H "Authorization: Bearer $TOKEN" -G $BASE/v1/todays-20 --data-urlencode "care_manager=Alvarez R."   # today's 20 of one care manager
+curl -s -H "Authorization: Bearer $TOKEN" -G $BASE/v1/todays-20 --data-urlencode "care_manager=Alvarez R." --data-urlencode "as_of=2026-12-01"   # the same list on a day with no boost
 curl -s -H "Authorization: Bearer $TOKEN" $BASE/v1/care-managers
 curl -s -X POST -H "Authorization: Bearer $TOKEN" $BASE/v1/ingest/replay         # replays the four files: every row comes back unchanged
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $OTHER" $BASE/v1/members/SYN-M-455594   # 404: another tenant sees nothing
@@ -41,11 +43,11 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/v1/care-managers                 
 
 ```bash
 docker compose up --build                            # Postgres 17 plus the service on http://localhost:8080
-./mvnw test                                          # 46 tests that need no database
+./mvnw test                                          # 58 tests that need no database
 SPRING_DATASOURCE_PASSWORD=<password> ./mvnw test    # plus 10 tests against a PostgreSQL on localhost:5432
 ```
 
-The test workflow runs all 56 tests on every push, with a PostgreSQL service.
+The test workflow runs all 68 tests on every push, with a PostgreSQL service.
 
 The service loads the bundled export files (`src/main/resources/exports`) at every start. So every start is
 also a replay, and `/admin/status` shows it as runs with zero changes.
@@ -57,6 +59,7 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | `GET /v1/members/{member_key}` | The golden record. Any source `member_key` of a merged person finds it |
 | `GET /v1/members?care_manager=` | Every golden record of that care manager, listed or not, with the reason when it is off the list. A member with a care-manager conflict shows under each of its care managers |
 | `GET /v1/outreach-list?care_manager=&limit=` | The members that may be contacted, in priority order, with their rank. `limit` must be 1 or more |
+| `GET /v1/todays-20?care_manager=&as_of=&measure_year_end=` | The 20 members that care manager calls first today, from their own panel, with each score |
 | `GET /v1/care-managers` | The care managers of the tenant, with member counts |
 | `POST /v1/ingest/replay` | Replays the bundled files and returns the counts of each run. One replay runs at a time; a second call gets 409 |
 | `GET /admin/status` | Open. Ingest runs and counts of one tenant. Numbers only, no member data. Without a token it shows the demo tenant; with a token it shows the token's tenant |
@@ -88,13 +91,37 @@ also a replay, and `/admin/status` shows it as runs with zero changes.
 | Privacy | Logs are JSON lines with counts, run ids and row numbers, and no member data. A URL or query string carries a `member_key` or a care manager's name only |
 | Tenancy | Every table carries `tenant_id`. The four member-data tables have it first in their key, every query on them filters on it, and the tenant comes from the verified token only |
 
+## Today's 20
+
+`GET /v1/todays-20?care_manager=` returns the 20 members that care manager calls first, from their own panel.
+It only reads the golden records. The outreach list keeps its order, its fields and its shape.
+
+- **Score.** `risk_tier` times open gaps, plus the whole weeks since the last logged contact (0 to 12; never
+  contacted counts as 12). When the measure year closes in under 30 days, each open gap adds 6. Ties go to
+  `member_key`. A missing `risk_tier` counts as 1.
+- **Days.** The days left are the cutoff date minus the reference date, in calendar days. 29 days gets the boost.
+  30 and 31 days do not, and neither does a day after the cutoff.
+- **Dates.** The reference date ("today") is an input: the `as_of` parameter, then `TODAYS20_AS_OF`, then the
+  snapshot date of the tenant's newest export. It is never the wall clock, so a past snapshot gives the same 20
+  every time. For these files it is 2026-12-14, the files' date, not the scenario's 2026-12-20. The cutoff is the
+  `measure_year_end` parameter, then `MEASURE_YEAR_END` (default 2026-12-31).
+- **Who is in it.** The same members as the outreach list: no opted-out, deceased or pending member, and only
+  golden records, never a merged-away key. A member called this week stays, with 0 weeks. A `wrong_number`
+  member stays, flagged `needs_phone_update`. A member with two care managers is in both top 20s.
+- **Roll back.** Set `BOOST_ENABLED=false` and restart. `BOOST_PER_OPEN_GAP` changes the 6.
+- **Deferred.** The outreach list still orders by open gaps. Moving it to this score is a separate decision.
+
 ## Design choices
 
 - **Postgres.** The work is upserts with a condition and small indexed reads, and the merge needs transactions. One
-  `INSERT ... ON CONFLICT` statement can be read and tested. What it gives up is in the architecture note.
+  `INSERT ... ON CONFLICT` statement can be read and tested. It gives up write throughput past one primary, fuzzy matching and schema-free ingestion.
 - **Plain SQL, no ORM.** The upsert rules are the point of the service, so they are written out, all in one class (`GoldenStore`).
 - **Pure merge and order code.** `MergeRules` and `OutreachOrder` have no database and no framework, so the tests run
   in milliseconds, and one test class runs them over the real export files.
+- **List order in code.** Today a list is sorted in memory by `OutreachOrder`. At scale the order moves into the
+  database: one row per member and care manager, an index on
+  `(tenant_id, care_manager, open_gap_count desc, golden_id)` and `order by ... limit`, so a call reads only
+  `limit` rows. A date-based boost would bring the sort back.
 - **Auth.** The service is an OAuth2 resource server. It checks the JWT's signature, expiry and audience, refuses a token with no expiry, and reads the
   tenant from the `tenant` claim. For this demo it trusts one RSA public key (`demo-jwt-public.pem`) and the tokens
   above. To plug in an identity provider, set `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` and set
@@ -172,38 +199,6 @@ and 30 active members who are opted out (25 of them by a blank).
 - Dead letters keep the reason and the `member_key` only, and there is no re-drive.
 - No outcome write-back (`POST /v1/outcomes`), no pagination on the filter, no rate limiting.
 
-## Architecture note: 5M records per tenant
-
-Today one process loads a file and rebuilds the tenant's golden records in one transaction.
-At 5M rows per tenant I would split that into three stages joined by a queue that is partitioned by tenant.
-
-1. **Receive.** The API stores the export page in object storage and enqueues a pointer with the tenant and the
-   file's hash. A hash already loaded is acknowledged without work.
-2. **Load.** Workers stream a page and upsert in batches of about 1,000 rows, keeping the newest event date.
-   Each batch emits the match keys it touched.
-3. **Merge.** Workers recompute only the touched match keys, not the whole tenant.
-
-Consent is the exception. An opt-out goes on a priority queue and is applied first, because it must land within
-seconds. The rest can be nightly.
-
-**Backpressure.** Workers pull; nothing is pushed at them. Queue depth and the age of the oldest message are the
-signals. The receive API answers 429 with Retry-After when the depth passes a limit, the batch size shrinks when
-write latency rises, and one merge at a time per tenant keeps a large tenant from starving the others.
-
-**Reads.** Today a list is sorted in memory. At this size the order moves into the database: one row per member
-and care manager, an index on `(tenant_id, care_manager, open_gap_count desc, golden_id)` and `order by ... limit`,
-so a call reads only `limit` rows. A date-based boost would bring the sort back. The p95 target is untested.
-
-**What Postgres gives up.** Writes go through one primary, so write throughput has a ceiling, and a tenant-wide
-rebuild holds a lock. Partitioning by tenant and read replicas stretch it.
-It also gives up fuzzy matching, since the merge key is exact, and schema-free ingestion, since a new source
-field needs a migration.
-
 ## AI-usage note
 
-I used an AI coding assistant (Kiro) throughout. Before the stage clock it set up the Codespace, the Render
-database and a throwaway deploy test, profiled the five export files, and laid out options for each design
-decision. I chose the rules: the merge key, the care-manager hold, the blank opt-out, the list order and the
-auth approach. On the clock the assistant wrote the code, the tests, the Dockerfile and the first draft of this
-README from those decisions, and it ran the build, push and deploy commands in my Codespace and my Render
-account. Near the end it ran a code review with three fresh AI reviewers and fixed their findings. The counts in this README come from tests that run on the real files.
+I used Claude to plan the work in stages and then asked it to write the code for every stage, while it was writing the code of next stage I was reviewing its previous stage code to save the time since we had tight deadline on this and then at last, I asked it to incorporate my comments into the code and fix it.

@@ -21,7 +21,8 @@ public class IndexController {
 		index.put("metrics", "/metrics (same as /actuator/prometheus)");
 		index.put("member_api",
 				List.of("GET /v1/members/{member_key}", "GET /v1/members?care_manager={name}",
-						"GET /v1/outreach-list?care_manager={name}&limit={n}", "GET /v1/care-managers",
+						"GET /v1/outreach-list?care_manager={name}&limit={n}",
+						"GET /v1/todays-20?care_manager={name}&as_of={date}", "GET /v1/care-managers",
 						"POST /v1/ingest/replay"));
 		index.put("auth", "The member API needs the header 'Authorization: Bearer <JWT>'. The README has demo tokens.");
 		return index;

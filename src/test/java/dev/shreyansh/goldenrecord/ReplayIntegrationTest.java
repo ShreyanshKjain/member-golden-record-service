@@ -60,6 +60,7 @@ class ReplayIntegrationTest {
 		assertThat(snapshot.get("claims")).isEqualTo(8L);
 		assertThat(snapshot.get("golden")).isEqualTo(112L);
 		assertThat(snapshot.get("listed")).isEqualTo(78L);
+		assertThat(this.store.latestSnapshotDate(TENANT)).contains(java.time.LocalDate.parse("2026-12-14"));
 	}
 
 	@Test
@@ -96,6 +97,7 @@ class ReplayIntegrationTest {
 		assertThat(this.store.findByAnyKey("pine-valley", "SYN-M-455594")).isEmpty();
 		assertThat(this.store.findByCareManager("pine-valley", "Alvarez R.")).isEmpty();
 		assertThat(this.store.careManagers("pine-valley")).isEmpty();
+		assertThat(this.store.latestSnapshotDate("pine-valley")).isEmpty();
 	}
 
 	@Test
